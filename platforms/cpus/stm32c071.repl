@@ -1,0 +1,216 @@
+// STM32C071 (RM0490): 128 KB flash, 24 KB SRAM, Cortex-M0+
+
+flash: Memory.MappedMemory @ sysbus 0x08000000
+    size: 0x20000
+
+ram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x6000
+
+// System memory and engineering bytes (VREFINT_CAL at 0x1FFF756A, TS_CAL1 at 0x1FFF7568).
+// They read as 0 here; software has to fall back to typical values.
+systemMemory: Memory.MappedMemory @ sysbus 0x1FFF0000
+    size: 0x8000
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xC0
+    systickFrequency: 48000000
+    IRQ -> cpu@0
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m0+"
+    nvic: nvic
+
+// This model's registers are not compatible with the EXTI in this MCU,
+// it is currently here to support direct interrupts
+exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40021800
+    numberOfOutputLines: 34
+    firstDirectLine: 19
+    [0, 1] -> nvicInput5@[0, 1]
+    [2, 3] -> nvicInput6@[0, 1]
+    [4-15] -> nvicInput7@[0-11]
+    [23] -> nvic@[23]
+
+nvicInput5: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@5
+
+nvicInput6: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@6
+
+nvicInput7: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 12
+    -> nvic@7
+
+nvicInput10: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@10
+
+// DMA1 channels 4-5 and the DMAMUX overrun share vector 11
+nvicInput11: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@11
+
+usart1: UART.STM32F7_USART @ sysbus 0x40013800
+    frequency: 48000000
+    IRQ -> nvic@27
+
+usart2: UART.STM32F7_USART @ sysbus 0x40004400
+    frequency: 48000000
+    IRQ -> nvic@28
+
+gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x50000000, +0x400>
+    modeResetValue: 0xEBFFFFFF
+    pullUpPullDownResetValue: 0x24000000
+    numberOfAFs: 8
+    [0-15] -> exti@[0-15]
+
+gpioPortB: GPIOPort.STM32_GPIOPort @ sysbus <0x50000400, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 8
+    [0-15] -> exti@[0-15]
+
+gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x50000800, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 8
+    [0-15] -> exti@[0-15]
+
+gpioPortD: GPIOPort.STM32_GPIOPort @ sysbus <0x50000C00, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 8
+    [0-15] -> exti@[0-15]
+
+gpioPortF: GPIOPort.STM32_GPIOPort @ sysbus <0x50001400, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 8
+    [0-15] -> exti@[0-15]
+
+i2c1: I2C.STM32F7_I2C @ sysbus 0x40005400
+    EventInterrupt -> exti@23
+
+i2c2: I2C.STM32F7_I2C @ sysbus 0x40005800
+    EventInterrupt -> nvic@24
+
+spi1: SPI.STM32SPI @ sysbus 0x40013000
+    series: STM32Series.G0
+    IRQ -> nvic@25
+
+spi2: SPI.STM32SPI @ sysbus 0x40003800
+    series: STM32Series.G0
+    IRQ -> nvic@26
+
+timer1: Timers.STM32_Timer @ sysbus 0x40012C00
+    frequency: 48000000
+    initialLimit: 0xFFFF
+    [BreakInterrupt, UpdateInterrupt, TriggerInterrupt, CommutationInterrupt] -> nvic@[13, 13, 13, 13]
+    CaptureCompareInterrupt -> nvic@14
+
+timer2: Timers.STM32_Timer @ sysbus 0x40000000
+    frequency: 48000000
+    initialLimit: 0xFFFFFFFF
+    -> nvic@15
+
+timer3: Timers.STM32_Timer @ sysbus 0x40000400
+    frequency: 48000000
+    initialLimit: 0xFFFF
+    -> nvic@16
+
+timer14: Timers.STM32_Timer @ sysbus 0x40002000
+    frequency: 48000000
+    initialLimit: 0xFFFF
+    -> nvic@19
+
+timer16: Timers.STM32_Timer @ sysbus 0x40014400
+    frequency: 48000000
+    initialLimit: 0xFFFF
+    -> nvic@21
+
+timer17: Timers.STM32_Timer @ sysbus 0x40014800
+    frequency: 48000000
+    initialLimit: 0xFFFF
+    -> nvic@22
+
+dma1: DMA.STM32G0DMA @ sysbus 0x40020000
+    numberOfChannels: 5
+    0 -> nvic@9
+    [1, 2] -> nvicInput10@[0, 1]
+    [3, 4] -> nvicInput11@[0, 1]
+
+// Request IDs up to 55 (RM0490, DMAMUX); mux channel N drives DMA1 channel N+1
+dmamux: Miscellaneous.STM32_DMAMUX @ sysbus 0x40020800
+    numberOfInputRequestChannels: 56
+    numberOfOutputRequestChannels: 5
+    numberOfRequestGeneratorChannels: 4
+    [0-4] -> dma1@[1-5]
+
+// The ADC requests DMA through the DMAMUX with request ID 5 (DMA_REQUEST_ADC1).
+// externalEventFrequency 0: conversions are triggered only through the
+// EXTSEL inputs wired below, as on hardware.
+adc: Analog.STM32C0_ADC @ sysbus 0x40012400
+    referenceVoltage: 3.3
+    externalEventFrequency: 0
+    dmaChannel: 5
+    dmaPeripheral: dmamux
+    -> nvic@12
+
+// ADC external trigger inputs: adc@N is EXTSEL value N (RM0490, ADC_CFGR1).
+// TRG1 (TIM1_CH4) and TRG6 (EXTI11) are not connected.
+timer1:
+    TRGO2 -> adc@0
+
+timer2:
+    TRGO -> adc@2
+
+timer3:
+    TRGO -> adc@3
+
+iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000
+    frequency: 32000
+
+flash_ctrl: MTD.STM32F4_FlashController @ sysbus 0x40022000
+    flash: flash
+
+// PWR and SYSCFG have no model for this series; keep their registers readable.
+pwr: Memory.MappedMemory @ sysbus 0x40007000
+    size: 0x400
+
+syscfg: Memory.MappedMemory @ sysbus 0x40010000
+    size: 0x400
+
+// Simplified RCC: registers keep written values, every oscillator ready flag
+// follows its enable bit and SWS follows SW.
+rcc: Python.PythonPeripheral @ sysbus 0x40021000
+    size: 0x400
+    initable: true
+    script: '''
+if request.IsInit:
+    regs = {0x00: 0x00000500}
+
+if request.IsWrite:
+    regs[request.Offset] = request.Value
+elif request.IsRead:
+    value = regs.get(request.Offset, 0)
+    if request.Offset == 0x00:
+        # RCC_CR: HSIRDY (10) <- HSION (8), HSERDY (17) <- HSEON (16),
+        # HSIUSB48RDY (23) <- HSIUSB48ON (22)
+        value |= ((value >> 8) & 1) << 10 | ((value >> 16) & 1) << 17 | ((value >> 22) & 1) << 23
+    elif request.Offset == 0x08:
+        # RCC_CFGR: SWS[5:3] <- SW[2:0]
+        value = (value & ~0x38) | ((value & 0x7) << 3)
+    elif request.Offset == 0x5C or request.Offset == 0x60:
+        # RCC_CSR1 LSERDY (1) <- LSEON (0), RCC_CSR2 LSIRDY (1) <- LSION (0)
+        value |= (value & 1) << 1
+    request.Value = value
+'''
+
+sysbus:
+    init:
+        Tag <0x40002800, 0x40002BFF> "RTC"
+        Tag <0x40002C00, 0x40002FFF> "WWDG"
+        Tag <0x40006C00, 0x40006FFF> "CRS"
+        Tag <0x40015800, 0x40015BFF> "DBG"
+        Tag <0x40023000, 0x400233FF> "CRC"
